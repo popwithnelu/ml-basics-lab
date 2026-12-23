@@ -4,7 +4,7 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -61,6 +61,50 @@ def train_classifier(df: pd.DataFrame, name: str = "random_forest", random_state
         "roc_auc": round(float(roc_auc_score(y_test, probabilities)), 4),
     }
     return model, metrics
+
+
+def cross_validate_model(
+    df: pd.DataFrame,
+    name: str = "random_forest",
+    n_splits: int = 5,
+    random_state: int = 42,
+) -> dict:
+    """Estimate performance with stratified k-fold cross-validation.
+
+    A single train/test split can be lucky or unlucky. Cross-validation
+    trains a fresh model on each fold and scores it on the held-out part,
+    so the mean and standard deviation across folds show both the typical
+    score and how much it varies. Stratification keeps the churn rate
+    similar in every fold.
+    """
+    _validate(df)
+    smallest_class = int(df[TARGET].value_counts().min())
+    if n_splits < 2 or n_splits > smallest_class:
+        raise ValueError(
+            f"n_splits must be between 2 and {smallest_class} (smallest class size)"
+        )
+    folds = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    scores: dict[str, list[float]] = {"accuracy": [], "f1": [], "roc_auc": []}
+    for train_idx, test_idx in folds.split(df[FEATURES], df[TARGET]):
+        model = _estimator(name, random_state)
+        model.fit(df[FEATURES].iloc[train_idx], df[TARGET].iloc[train_idx])
+        y_test = df[TARGET].iloc[test_idx]
+        predicted = model.predict(df[FEATURES].iloc[test_idx])
+        probabilities = model.predict_proba(df[FEATURES].iloc[test_idx])[:, 1]
+        scores["accuracy"].append(float(accuracy_score(y_test, predicted)))
+        scores["f1"].append(float(f1_score(y_test, predicted, zero_division=0)))
+        scores["roc_auc"].append(float(roc_auc_score(y_test, probabilities)))
+
+    def summarise(values: list[float]) -> dict:
+        mean = sum(values) / len(values)
+        variance = sum((value - mean) ** 2 for value in values) / len(values)
+        return {"mean": round(mean, 4), "std": round(variance**0.5, 4)}
+
+    return {
+        "model": name,
+        "n_splits": n_splits,
+        **{metric: summarise(values) for metric, values in scores.items()},
+    }
 
 
 def compare_models(df: pd.DataFrame, random_state: int = 42) -> list[dict]:
