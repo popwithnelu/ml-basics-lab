@@ -22,6 +22,10 @@ is learnable without being trivial.
   accuracy, precision, recall, F1, and ROC AUC measured only on held-out
   rows
 - **Model comparison** — trains all three models and ranks them by F1
+- **Cross-validation** — stratified k-fold scoring (5 folds by default)
+  reports the mean and standard deviation of accuracy, F1, and ROC AUC
+  across folds, so a single lucky or unlucky split does not decide the
+  verdict
 - **Feature importance** — normalised tree importances or linear-model
   coefficient weights
 - **Single prediction** — validates the named features and returns both
@@ -46,10 +50,15 @@ Use it as a library:
 
 ```python
 from app.data import make_dataset
-from app.models import compare_models, predict_one, train_classifier
+from app.models import compare_models, cross_validate_model, predict_one, train_classifier
 
 df = make_dataset()
 print(compare_models(df))
+print(cross_validate_model(df, "logistic_regression"))
+# {'model': 'logistic_regression', 'n_splits': 5,
+#  'accuracy': {'mean': 0.7667, 'std': 0.0482},
+#  'f1': {'mean': 0.5168, 'std': 0.1204},
+#  'roc_auc': {'mean': 0.7933, 'std': 0.0569}}
 
 model, metrics = train_classifier(df, "random_forest")
 print(metrics)
