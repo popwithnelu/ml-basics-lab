@@ -1,7 +1,13 @@
 import pytest
 
 from app.data import FEATURES, make_dataset
-from app.models import compare_models, feature_importance, predict_one, train_classifier
+from app.models import (
+    compare_models,
+    cross_validate_model,
+    feature_importance,
+    predict_one,
+    train_classifier,
+)
 
 
 def test_dataset_is_deterministic_and_complete():
@@ -74,3 +80,15 @@ def test_predict_one_and_missing_feature_validation():
     assert 0 <= result["churn_probability"] <= 1
     with pytest.raises(ValueError, match="missing features"):
         predict_one(model, {"tenure_months": 3})
+
+
+def test_cross_validate_model_reports_mean_and_std_per_metric():
+    result = cross_validate_model(make_dataset(), "logistic_regression", n_splits=5)
+    assert result["model"] == "logistic_regression"
+    assert result["n_splits"] == 5
+    for metric in ("accuracy", "f1", "roc_auc"):
+        assert 0 <= result[metric]["mean"] <= 1
+        assert result[metric]["std"] >= 0
+    assert result["roc_auc"]["mean"] > 0.7
+    with pytest.raises(ValueError, match="n_splits"):
+        cross_validate_model(make_dataset(), "random_forest", n_splits=1)
